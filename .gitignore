@@ -20,9 +20,7 @@ nohup.out
 
 # Tests
 /coverage
-/reports
 /.nyc_output
-/.scannerwork
 
 # IDEs and editors
 /.idea

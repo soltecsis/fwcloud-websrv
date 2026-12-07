@@ -3,5 +3,9 @@
     "module",
     "proxing",
     "websrv"
-  ]
+  ],
+  "sonarlint.connectedMode.project": {
+    "connectionId": "soltecsis",
+    "projectKey": "soltecsis_fwcloud-websrv"
+  }
 }
