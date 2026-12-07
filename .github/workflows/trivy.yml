@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
       TRIVY_CONFIG: /dev/null
       TRIVY_IGNOREFILE: /dev/null
       TRIVY_DISABLE_TELEMETRY: 'true'
@@ -46,6 +45,7 @@ jobs:
 
       - name: Scan npm dependencies and enforce severity policy
         run: |
+          export TRIVY_CACHE_DIR="$RUNNER_TEMP/trivy-cache"
           trivy="$RUNNER_TEMP/trivy"
           report=$(mktemp "$RUNNER_TEMP/trivy.XXXXXX")
           trap 'rm -f -- "$report"' EXIT
