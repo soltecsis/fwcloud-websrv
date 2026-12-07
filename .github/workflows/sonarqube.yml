@@ -2,7 +2,7 @@ name: SonarQube
 
 on:
   push:
-    branches: [ENS]
+    branches: [devel, ENS]
   pull_request:
     branches: [devel, ENS]
 
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   sonar:
-    # GitHub Actions does not provide SONAR_TOKEN to fork or Dependabot PRs.
+    # Fork PRs and events initiated by Dependabot lack Actions secrets.
     if: >-
       ${{ github.repository == 'soltecsis/fwcloud-websrv' &&
           github.actor != 'dependabot[bot]' &&

@@ -1,0 +1,101 @@
+name: Gitleaks
+
+on:
+  push:
+    branches: [ENS, devel]
+  pull_request:
+    branches: [ENS, devel]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gitleaks:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Gitleaks
+        run: |
+          version=8.30.1
+          checksum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
+            --output "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          test "$("$RUNNER_TEMP/gitleaks" version)" = "$version"
+
+      - name: Scan complete Git history for secrets
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+            echo '::error::Gitleaks requires a full Git checkout.'
+            exit 1
+          fi
+          ignore_file=$(find . -path './.git' -prune -o -name '.gitleaksignore' -print -quit)
+          if [ -n "$ignore_file" ]; then
+            echo '::error::.gitleaksignore entries are prohibited.'
+            exit 1
+          fi
+
+          scanner="$RUNNER_TEMP/gitleaks"
+          scan_dir=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          trap 'rm -rf -- "$scan_dir"' EXIT
+          report="$scan_dir/findings.json"
+          : > "$scan_dir/empty-ignore"
+
+          printf 'Gitleaks %s | commit %s | full Git history\n' "$("$scanner" version)" "$(git rev-parse HEAD)"
+          status=0
+          # Native output can include source text or commit messages.
+          "$scanner" git --config .gitleaks.toml \
+            --log-opts='--all HEAD --diff-merges=first-parent' \
+            --gitleaks-ignore-path "$scan_dir/empty-ignore" --ignore-gitleaks-allow \
+            --redact=100 --exit-code 5 --report-format json --report-path "$report" \
+            --timeout 300 . > /dev/null 2>&1 || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 5 ]; then
+            printf '::error::Gitleaks could not complete the scan (exit %s).\n' "$status"
+            exit "$status"
+          fi
+
+          if ! count=$(jq -ers '
+            select(length == 1) | .[0] |
+            select(type == "array" and all(.[];
+              (.RuleID | type == "string" and test("^[a-z0-9][a-z0-9-]{0,127}$")) and
+              (.Commit | type == "string" and test("^([a-f0-9]{40}|[a-f0-9]{64})$")) and
+              (.File | type == "string" and length > 0) and
+              (.StartLine | type == "number" and . >= 1) and
+              (.EndLine | type == "number") and .EndLine >= .StartLine
+            )) | length
+          ' "$report" 2>/dev/null); then
+            echo '::error::Gitleaks did not produce a valid findings report.'
+            exit 1
+          fi
+
+          case "$status:$count" in
+            0:0)
+              echo 'Secret findings: 0'
+              ;;
+            5:0|0:*)
+              echo '::error::Gitleaks exit code and findings count disagree.'
+              exit 1
+              ;;
+            5:*)
+              printf 'Secret findings: %s\n' "$count"
+              # Escape brackets so paths stay literal in GitHub Actions logs.
+              jq -ac '.[] | {RuleID, Commit, File, StartLine, EndLine}' "$report" |
+                sed 's/\[/\\u005b/g'
+              echo '::error::Gitleaks found secrets in Git history.'
+              exit "$status"
+              ;;
+          esac
