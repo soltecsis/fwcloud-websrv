@@ -1,6 +1,8 @@
 name: SonarQube
 
 on:
+  push:
+    branches: [ENS]
   pull_request:
     branches: [devel, ENS]
 
@@ -12,16 +14,18 @@ jobs:
     # GitHub Actions does not provide SONAR_TOKEN to fork or Dependabot PRs.
     if: >-
       ${{ github.repository == 'soltecsis/fwcloud-websrv' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
           github.actor != 'dependabot[bot]' &&
-          github.event.pull_request.user.login != 'dependabot[bot]' }}
+          ((github.event_name == 'push' && !github.event.deleted) ||
+           (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
