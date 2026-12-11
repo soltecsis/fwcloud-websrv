@@ -1,0 +1,84 @@
+name: Trivy
+
+on:
+  push:
+    branches: [ENS, devel]
+  pull_request:
+    branches: [ENS, devel]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  trivy:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRIVY_CONFIG: /dev/null
+      TRIVY_IGNOREFILE: /dev/null
+      TRIVY_DISABLE_TELEMETRY: 'true'
+      TRIVY_SKIP_VERSION_CHECK: 'true'
+      TRIVY_TIMEOUT: 10m
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy
+        run: |
+          version=0.74.0
+          checksum=2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
+          archive="trivy_${version}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${version}/${archive}" \
+            --output "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" trivy
+          "$RUNNER_TEMP/trivy" version --format json |
+            jq -e --arg version "$version" '.Version == $version' > /dev/null
+
+      - name: Scan npm dependencies and enforce severity policy
+        run: |
+          export TRIVY_CACHE_DIR="$RUNNER_TEMP/trivy-cache"
+          trivy="$RUNNER_TEMP/trivy"
+          report=$(mktemp "$RUNNER_TEMP/trivy.XXXXXX")
+          trap 'rm -f -- "$report"' EXIT
+
+          printf 'Scanned commit: %s\n' "$(git rev-parse HEAD)"
+          "$trivy" fs . --scanners vuln --pkg-types library --include-dev-deps \
+            --list-all-pkgs --no-progress --ignore-unfixed=false \
+            --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 0 \
+            --format json --output "$report"
+
+          if ! jq -es '
+            select(length == 1) | .[0] |
+            .SchemaVersion == 2 and any(.Results[];
+              .Type == "npm" and .Target == "package-lock.json" and
+              (.Packages | type == "array" and length > 0))
+          ' "$report" > /dev/null; then
+            echo '::error::Trivy did not produce an npm inventory for the root package-lock.json.'
+            exit 1
+          fi
+
+          "$trivy" version --format json | jq -er '
+            select(
+              (.VulnerabilityDB.Version | type == "number" and . > 0) and
+              (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0)
+            ) |
+            "Trivy \(.Version), vulnerability database v\(.VulnerabilityDB.Version) updated \(.VulnerabilityDB.UpdatedAt)"
+          '
+          "$trivy" convert --format table --scanners vuln "$report"
+
+          status=0
+          "$trivy" convert --format table --scanners vuln --severity HIGH,CRITICAL \
+            --exit-code 5 "$report" > /dev/null || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo '::error::Trivy found HIGH or CRITICAL dependency vulnerabilities.'
+          fi
+          exit "$status"
