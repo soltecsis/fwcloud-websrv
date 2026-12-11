@@ -3,9 +3,9 @@ name: Gitleaks
 # FWCloud range scanning convention: .github/GITLEAKS.md
 on:
   push:
-    branches: [ENS, devel]
+    branches: [devel]
   pull_request:
-    branches: [ENS, devel]
+    branches: [devel]
 
 permissions:
   contents: read

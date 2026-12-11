@@ -2,9 +2,9 @@ name: SonarQube
 
 on:
   push:
-    branches: [devel, ENS]
+    branches: [devel]
   pull_request:
-    branches: [devel, ENS]
+    branches: [devel]
 
 permissions:
   contents: read
