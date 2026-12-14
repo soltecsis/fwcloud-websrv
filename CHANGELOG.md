@@ -6,14 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Added a dedicated SonarQube Cloud workflow for pushes to `devel` and `ENS` and eligible pull requests targeting those branches. It uses Jest coverage and enforces the Quality Gate. The VS Code SonarLint configuration points to the same project.
-- Added Gitleaks scanning for secrets in the Git revisions included in pushes and pull requests on `devel` and `ENS`.
-- Added Trivy scanning for npm production and development dependencies on `devel` and `ENS`. The workflow fails on high or critical vulnerabilities.
+- SonarQube Cloud workflow for pushes to `devel` and eligible pull requests targeting `devel`.
+- Gitleaks scanning for secrets in the Git revisions included in pushes and pull requests on `devel`.
+- Trivy scanning for npm production and development dependencies on `devel`. The workflow fails on high or critical vulnerabilities.
 
 ### Changed
-- The CI matrix now runs ESLint, formatting checks, builds, and tests on Node.js 20, 22, 24, and 26.
-- Switched the Node.js and SonarQube workflows to `npm ci --ignore-scripts` for lockfile-based installs with lifecycle scripts disabled.
-- Updated direct and transitive npm dependencies, including NestJS, ESLint, Prettier, and TypeScript.
+- Updated npm packages used by the application and its development tools, including packages installed indirectly.
+- CI now runs linting, formatting checks, builds, and tests on Node.js 20, 22, 24, and 26 for pushes and pull requests. The Node.js and SonarQube workflows install dependencies from the lockfile with npm lifecycle scripts disabled.
 
 
 ## [2.0.7] - 2026-12-01
